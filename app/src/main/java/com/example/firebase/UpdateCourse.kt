@@ -36,6 +36,7 @@ import com.example.firebase.ui.theme.FirebaseTheme
 import com.example.firebase.ui.theme.greenColor
 
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.FirebaseStorage
 
 
 class UpdateCourse : ComponentActivity() {
@@ -122,6 +123,13 @@ class UpdateCourse : ComponentActivity() {
         val courseDescription = remember {
             mutableStateOf(description)
         }
+
+        val imageUrlText = remember {
+            mutableStateOf(intent.getStringExtra("imageUrl") ?: "")
+        }
+
+        val storage = FirebaseStorage.getInstance()
+        var isUploading by remember { mutableStateOf(false) }
 
         // on below line creating a column
         Column(
@@ -227,6 +235,20 @@ class UpdateCourse : ComponentActivity() {
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            // Nhập URL ảnh hoặc để trống nếu không đổi
+            TextField(
+                value = imageUrlText.value,
+                onValueChange = { imageUrlText.value = it },
+                placeholder = { Text(text = "Image URL (tùy chọn)") },
+                modifier = Modifier
+                    .padding(16.dp)
+                    .fillMaxWidth(),
+                textStyle = TextStyle(color = Color.Black, fontSize = 15.sp),
+                singleLine = true,
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             // on below line creating button to add data
             // to firebase firestore database.
             Button(
@@ -250,13 +272,13 @@ class UpdateCourse : ComponentActivity() {
                         )
                             .show()
                     } else {
-                        // on below line adding data to
-                        // firebase firestore database.
+                        // Update Firestore (giữ nguyên URL cũ nếu không nhập)
                         updateDataToFirebase(
                             courseID,
                             courseName.value,
                             courseDuration.value,
                             courseDescription.value,
+                            imageUrlText.value.takeIf { it.isNotBlank() },
                             context
                         )
                     }
@@ -268,7 +290,7 @@ class UpdateCourse : ComponentActivity() {
                     .padding(16.dp)
             ) {
                 // on below line we are adding text for our button
-                Text(text = "Update Data", modifier = Modifier.padding(8.dp))
+                Text(text = if (isUploading) "Đang cập nhật..." else "Update Data", modifier = Modifier.padding(8.dp))
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -280,16 +302,27 @@ class UpdateCourse : ComponentActivity() {
         name: String?,
         duration: String?,
         description: String?,
+        newImageUrl: String?,
         context: Context
     ) {
         // inside this method we are passing our updated values
         // inside our object class and later on we
         // will pass our whole object tofirebase Firestore.
-        val updatedCourse = Course(courseID, name, duration, description)
+        val updatedCourse = Course(courseID, name, duration, description, newImageUrl)
 
         // getting our instance from Firebase Firestore.
         val db = FirebaseFirestore.getInstance();
-        db.collection("Courses").document(courseID.toString()).set(updatedCourse)
+        val docRef = db.collection("Courses").document(courseID.toString())
+        docRef.get().addOnSuccessListener { snap ->
+            val existing = snap.toObject(Course::class.java)
+            val merged = Course(
+                courseID = courseID,
+                courseName = name ?: existing?.courseName,
+                courseDuration = duration ?: existing?.courseDuration,
+                courseDescription = description ?: existing?.courseDescription,
+                imageUrl = (newImageUrl ?: existing?.imageUrl)
+            )
+            docRef.set(merged)
             .addOnSuccessListener {
                 // on below line displaying toast message and opening
                 // new activity to view courses.
@@ -301,5 +334,8 @@ class UpdateCourse : ComponentActivity() {
                 Toast.makeText(context, "Fail to update course : " + it.message, Toast.LENGTH_SHORT)
                     .show()
             }
+        }.addOnFailureListener {
+            Toast.makeText(context, "Load current data failed", Toast.LENGTH_SHORT).show()
+        }
     }
 }

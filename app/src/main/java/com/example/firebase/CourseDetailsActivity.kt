@@ -186,6 +186,7 @@ class CourseDetailsActivity : ComponentActivity() {
                             i.putExtra("courseDuration", item?.courseDuration)
                             i.putExtra("courseDescription", item?.courseDescription)
                             i.putExtra("courseID", item?.courseID)
+                            i.putExtra("imageUrl", item?.imageUrl)
                             context.startActivity(i)
                         },
                         modifier = Modifier.padding(8.dp),
